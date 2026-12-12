@@ -32,9 +32,12 @@ export function printable(record) {
 }
 
 export function timeline(events) {
-  const words={survey:'保存勘查',quote:'确认报价',schedule:'确定上门',move:'改期',cancel:'取消',visit:'完成现场任务'};
+  const words={survey:'保存勘查',quote:'确认报价',schedule:'确定上门',move:'改期',cancel:'取消',
+    visit:'完成现场任务',handover:'现场交旧'};
   return events.map(row=>({
     ...row,title:words[row.operation],
-    description:row.operation==='move'?row.previousDay+' → '+row.day:row.day??row.state,
+    description:row.operation==='move'?row.previousDay+' → '+row.day:
+      row.operation==='handover'?(row.accept?'采用实物 · 补差（分） '+row.difference:'拒绝补差 · 出车未收'):
+      row.day??row.state,
   }));
 }

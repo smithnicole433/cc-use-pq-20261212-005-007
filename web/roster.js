@@ -43,9 +43,22 @@ export async function render(host,id,nav) {
       if(!nav.signal.aborted) progress.textContent=error.message;
     }
   }
+  const handover=card();
+  async function check() {
+    handover.textContent='正在打开实物核对…';
+    try {
+      const feature=await import('./handover.js');
+      if(!nav.signal.aborted) await feature.renderHandover(handover,id,nav,data.revision);
+    } catch(error) {
+      if(!nav.signal.aborted) handover.textContent=error.message;
+    }
+  }
   host.replaceChildren(h(2,'上门编排',{'data-roster':id,'data-revision':data.revision}),
     ...(data.visits?[timeline(data,nav),
-      bar(button('按房间查看交接',details,{'data-progress-open':true,class:'quiet'})),progress]:[]),
+      bar(button('按房间查看交接',details,{'data-progress-open':true,class:'quiet'}),
+        ...(['scheduled','servicing'].includes(data.state)?
+          [button('实物核对',check,{'data-handover-open':true,class:'quiet'})]:[])),
+      progress,handover]:[]),
     ...(canChoose?[formNode]:[]),
     ...(canChoose&&explanations.length?[card(h(3,'不可预约日期'),list(explanations))]:[]),
     ...(moving?[bar(button('取消这次上门',()=>nav.submit('cancel',{revision:data.revision},'survey'),

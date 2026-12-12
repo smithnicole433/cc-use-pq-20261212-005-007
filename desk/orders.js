@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {assertRule,details,homes,listing} from '../survey/catalog.js';
 import {inspection} from '../survey/inspection.js';
 import {quote,serviceSteps} from '../quote/breakdown.js';
+import {evaluate} from '../quote/takeback.js';
 import {action,crewLoad,days,schedule,sequence} from '../installation/calendar.js';
 import {choices} from '../survey/choice.js';
 import {dailyBrief,progress,visitText} from '../installation/progress.js';
@@ -14,7 +15,7 @@ function canonical(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
 }
 function blank(id) {
-  return {id,revision:0,state:'draft',plan:null,quote:null,visits:null,history:[],certificate:null};
+  return {id,revision:0,state:'draft',plan:null,quote:null,visits:null,history:[],certificate:null,handover:null};
 }
 
 export function desk(path,clock=()=>new Date()) {
@@ -63,6 +64,11 @@ export function desk(path,clock=()=>new Date()) {
     assertRule(row.certificate,'no_certificate','尚未办结全部上门任务',404);
     return row.certificate;
   }
+  function handover(id,input) {
+    const row=lookup(id);
+    assertRule(row.quote,'unquoted','先确认报价才能核对旧件');
+    return evaluate(row,input);
+  }
 
   function transition(current,operation,input,at) {
     const id=current.id;
@@ -70,7 +76,7 @@ export function desk(path,clock=()=>new Date()) {
       assertRule(['draft','surveyed','quoted','cancelled'].includes(current.state),
         'locked','已有有效上门承诺，需先取消后才能改勘查');
       return {...current,state:'surveyed',plan:inspection(id,input.items,input.recycling),
-        quote:null,visits:null,certificate:null};
+        quote:null,visits:null,certificate:null,handover:null};
     }
     if(operation==='quote') {
       assertRule(current.state==='surveyed','quote_state','仅可确认当前勘查版报价');
@@ -85,6 +91,24 @@ export function desk(path,clock=()=>new Date()) {
     if(operation==='cancel') {
       assertRule(current.state==='scheduled','cancel_state','已开始作业，不能取消整个上门计划');
       return {...current,state:'cancelled',visits:null};
+    }
+    if(operation==='handover') {
+      assertRule(current.state==='scheduled'||current.state==='servicing',
+        'handover_state','回收队到场后才能核对旧件');
+      assertRule(!current.handover,'handover_done','现场旧件已有核对记录，不能重记补差或签收');
+      const result=evaluate(current,{room:input.room,category:input.category});
+      assertRule(result.redeemable,'redeem','该旧件不在登记回收范围，不能兑现',422);
+      const step=current.visits.steps.find(row=>row.id===result.replacement+'-remove');
+      assertRule(step&&!step.completed,'collected','该旧件已回收离场，不能再核对');
+      const decision={room:input.room,category:input.category,title:result.actual.title,
+        credit:result.actual.credit,difference:result.difference,accept:Boolean(input.accept)};
+      if(!input.accept) return {...current,handover:decision};
+      const entry={...result.actual,replacement:result.replacement,room:input.room};
+      const plan={...current.plan,
+        recycling:[...current.plan.recycling.filter(row=>row.id!==result.surveyed.id),entry]};
+      const steps=current.visits.steps.map(row=>
+        row.id===step.id?{...row,verb:'回收 '+result.actual.title}:row);
+      return {...current,plan,quote:quote(plan),visits:{...current.visits,steps},handover:decision};
     }
     assertRule(operation==='visit','action','未知办理动作',404);
     return action(current,input.id,at);
@@ -109,6 +133,8 @@ export function desk(path,clock=()=>new Date()) {
       next.revision=revision;
       const event={operation,at,revision,state:next.state,day:next.visits?.day??null,
         previousDay:current.visits?.day??null,task:input.id??null};
+      if(operation==='handover') Object.assign(event,{task:next.handover.title,
+        accept:next.handover.accept,difference:next.handover.difference});
       next.history=[...current.history,event];
       if(next.state==='completed') next.certificate=certificate(next,at);
       update.run(JSON.stringify(next),id);
@@ -123,7 +149,7 @@ export function desk(path,clock=()=>new Date()) {
   }
   return {
     rooms:()=>listing(),
-    survey,pricing,roster,operate,proof,
+    survey,pricing,roster,operate,proof,handover,
     preview:(id,input)=>inspection(id,input.items,input.recycling),
     variants:(id,input)=>choices(inspection(id,input.items,input.recycling)),
     progress:id=>progress(lookup(id)),

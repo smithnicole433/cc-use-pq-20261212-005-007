@@ -72,7 +72,9 @@ export function markdown(report) {
       '### 请求时间线','',...trafficTable(variant),'');
   }
   lines.push('## 办理结果','','完工凭据工作版 '+split.outcome.proof.revision+'。',
-    '失败改期保留原计划。两种构建的旧机回收、完工任务和应付金额一致。','');
+    '失败改期保留原计划。两种构建的旧机回收、完工任务和应付金额一致。',
+    '实物核对从打开到差额确认：整包 '+single.handover.ms+' ms · 拆包 '+split.handover.ms+' ms。',
+    '现场接受补差后凭据应付（分） '+split.outcome.adjusted.total+'；拒绝的住户只留下出车记录，旧件未兑现。','');
   return lines.join('\n');
 }
 

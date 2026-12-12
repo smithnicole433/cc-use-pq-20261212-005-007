@@ -11,12 +11,13 @@ import {markdown} from './report.js';
 
 const manifest=JSON.parse(await readFile('dist/manifest.json','utf8'));
 const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage']});
-const chunkStages={survey:'survey',inspection:'inspection',pricing:'quote',roster:'roster',proof:'proof',history:'history',crews:'crew',proposals:'alternatives',progress:'progress'};
+const chunkStages={survey:'survey',inspection:'inspection',pricing:'quote',roster:'roster',proof:'proof',history:'history',crews:'crew',proposals:'alternatives',progress:'progress',handover:'handover'};
 const pathStages={
   '/api/home/pine/survey':'survey',
   '/api/home/pine/preview':'inspection',
   '/api/home/pine/pricing':'quote',
   '/api/home/pine/roster':'roster',
+  '/api/home/pine/handover':'handover',
   '/api/home/pine/proof':'proof',
   '/api/home/pine/history':'history',
   '/api/crews':'crew',
@@ -60,7 +61,7 @@ async function visit(variant) {
     assert.ok(layout<=.1);
     assert.deepEqual(errors,[]);
     assert.equal(measured.end.display.viewport,measured.end.display.content);
-    return {buckets:phases(measured.requests),waterfall:waterfall(measured.requests),
+    return {buckets:phases(measured.requests),waterfall:waterfall(measured.requests),handover:measured.handover,
       initial:measured.initial,runtime:measured.end.values,outcome:measured.result,layout};
   } finally {
     await context.close();
@@ -80,8 +81,9 @@ try {
   await writeFile(resolve(folder,'traffic.json'),JSON.stringify(report,null,2)+'\n');
   await writeFile(resolve(folder,'comparison.md'),markdown(report));
   console.log(JSON.stringify({single:single.buckets,split:split.buckets,
-    layout:[single.layout,split.layout],finished:split.outcome.proof.revision,
-    work:split.outcome.proof.work,total:split.outcome.pricing.total},null,2));
+    layout:[single.layout,split.layout],handoverMs:[single.handover.ms,split.handover.ms],
+    finished:split.outcome.proof.revision,
+    work:split.outcome.proof.work,total:split.outcome.adjusted.total},null,2));
 } finally {
   await browser.close();
 }

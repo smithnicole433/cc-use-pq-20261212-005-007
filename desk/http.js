@@ -61,11 +61,12 @@ export function app(model,folder) {
       const url=new URL(req.url,'http://localhost');
       const path=url.pathname;
       if(req.method==='POST') {
-        const route=path.match(/^\/api\/home\/([a-z]+)\/(preview|variants|actions\/(survey|quote|schedule|move|cancel|visit))$/);
+        const route=path.match(/^\/api\/home\/([a-z]+)\/(preview|variants|handover|actions\/(survey|quote|schedule|move|cancel|visit|handover))$/);
         assertRule(route,'route','没有这个办理入口',404);
         const input=await payload(req);
         if(route[2]==='preview') return json(res,200,model.preview(route[1],input));
         if(route[2]==='variants') return json(res,200,model.variants(route[1],input));
+        if(route[2]==='handover') return json(res,200,model.handover(route[1],input));
         const result=model.operate(route[1],route[3],req.headers['x-operation'],input);
         return json(res,result.reused?200:201,result);
       }
